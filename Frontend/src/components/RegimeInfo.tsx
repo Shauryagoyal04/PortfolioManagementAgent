@@ -3,8 +3,12 @@
 interface Props {
   currentRegime: string;
   distribution: Record<string, number>;
-  dqnUsed?: boolean;
-  actionDistribution?: Record<string, number> | null;
+  lstmUsed?: boolean;
+  lstmSignal?: {
+    bullish_days: number;
+    bearish_days: number;
+    neutral_days: number;
+  };
 }
 
 const REGIME_STYLES: Record<string, string> = {
@@ -13,15 +17,23 @@ const REGIME_STYLES: Record<string, string> = {
   Sideways: "bg-yellow-100 text-yellow-800 border-yellow-300",
 };
 
-export default function RegimeInfo({ currentRegime, distribution, dqnUsed, actionDistribution }: Props) {
+export default function RegimeInfo({
+  currentRegime,
+  distribution,
+  lstmUsed,
+  lstmSignal,
+}: Props) {
   const total = Object.values(distribution).reduce((a, b) => a + b, 0);
 
   return (
     <div className="bg-white rounded-xl border border-gray-200 p-5 shadow-sm">
-      <h3 className="text-lg font-semibold mb-4">Market Regime</h3>
+      <h3 className="text-lg font-semibold mb-4">Model Signals</h3>
 
+      {/* HMM Regime */}
       <div className="mb-4">
-        <p className="text-xs text-gray-500 mb-1">Current Regime</p>
+        <p className="text-xs font-medium text-gray-500 mb-1">
+          HMM — Current Regime
+        </p>
         <span
           className={`inline-block px-3 py-1 rounded-full text-sm font-medium border ${
             REGIME_STYLES[currentRegime] || "bg-gray-100 text-gray-700"
@@ -31,7 +43,7 @@ export default function RegimeInfo({ currentRegime, distribution, dqnUsed, actio
         </span>
       </div>
 
-      <div>
+      <div className="mb-4">
         <p className="text-xs text-gray-500 mb-2">Regime Distribution</p>
         <div className="space-y-2">
           {Object.entries(distribution).map(([regime, count]) => {
@@ -62,33 +74,57 @@ export default function RegimeInfo({ currentRegime, distribution, dqnUsed, actio
         </div>
       </div>
 
-      {/* DQN Agent Info */}
-      <div className="mt-5 pt-4 border-t border-gray-100">
-        <h4 className="text-sm font-semibold text-gray-700 mb-2">DQN Agent</h4>
-        {dqnUsed ? (
-          <>
-            <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800 border border-blue-300 mb-2">
-              Active
-            </span>
-            {actionDistribution && (
-              <div className="space-y-1 mt-2">
-                {Object.entries(actionDistribution).map(([action, count]) => {
-                  const actionTotal = Object.values(actionDistribution).reduce((a, b) => a + b, 0);
-                  const pct = ((count / actionTotal) * 100).toFixed(1);
-                  return (
-                    <div key={action} className="flex justify-between text-xs">
-                      <span className="text-gray-600">{action}</span>
-                      <span className="text-gray-500">{count} days ({pct}%)</span>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </>
+      {/* LSTM Signal */}
+      <div className="pt-3 border-t border-gray-100">
+        <p className="text-xs font-medium text-gray-500 mb-2">
+          LSTM — Price Direction Prediction
+        </p>
+        {lstmUsed && lstmSignal ? (
+          <div className="space-y-1.5">
+            {[
+              {
+                label: "Bullish",
+                count: lstmSignal.bullish_days,
+                color: "bg-green-500",
+              },
+              {
+                label: "Bearish",
+                count: lstmSignal.bearish_days,
+                color: "bg-red-500",
+              },
+              {
+                label: "Neutral",
+                count: lstmSignal.neutral_days,
+                color: "bg-gray-400",
+              },
+            ].map((item) => {
+              const lstmTotal =
+                lstmSignal.bullish_days +
+                lstmSignal.bearish_days +
+                lstmSignal.neutral_days;
+              const pct = lstmTotal
+                ? ((item.count / lstmTotal) * 100).toFixed(1)
+                : "0";
+              return (
+                <div key={item.label}>
+                  <div className="flex justify-between text-xs mb-0.5">
+                    <span className="text-gray-600">{item.label}</span>
+                    <span className="text-gray-500">
+                      {item.count} days ({pct}%)
+                    </span>
+                  </div>
+                  <div className="h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                    <div
+                      className={`h-full ${item.color} rounded-full`}
+                      style={{ width: `${pct}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         ) : (
-          <span className="inline-block px-2 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-600 border border-gray-300">
-            Not Available
-          </span>
+          <span className="text-xs text-gray-400">Model not available</span>
         )}
       </div>
     </div>

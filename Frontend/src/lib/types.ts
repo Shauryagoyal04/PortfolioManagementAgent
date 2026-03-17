@@ -49,11 +49,15 @@ export interface PortfolioResponse {
   current_regime_label: string;
   regime_distribution: Record<string, number>;
 
+  lstm_used: boolean;
+  lstm_signal: {
+    bullish_days: number;
+    bearish_days: number;
+    neutral_days: number;
+  };
+
   monthly_allocations: MonthlyAllocation[];
   portfolio_values: DailyValue[];
-
-  dqn_used: boolean;
-  action_distribution: Record<string, number> | null;
 
   data_start: string;
   data_end: string;

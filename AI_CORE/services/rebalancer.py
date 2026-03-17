@@ -31,19 +31,43 @@ def rebalance_portfolio(portfolio_value, target_weights, prices):
     return new_holdings
 
 
-def get_regime_target_weights(regime, num_assets):
+def get_regime_target_weights(regime, num_assets, asset_names=None):
     """
-    Return target weights based on market regime.
-    0 = bull (overweight stocks), 1 = bear (defensive), 2 = sideways (balanced)
-    """
+    Return target weights based on market regime and sector.
+    0 = bull, 1 = bear, 2 = sideways
 
-    if num_assets == 6:
+    Uses sector tags from asset_universe to assign:
+      Bull → overweight growth + banking, underweight defensive
+      Bear → overweight defensive, underweight growth + banking
+      Sideways → balanced across all sectors
+    """
+    if asset_names is not None:
+        from data.raw.asset_universe import ASSET_SECTOR
+
+        sectors = [ASSET_SECTOR.get(a, "growth") for a in asset_names]
+        n_growth = sectors.count("growth")
+        n_banking = sectors.count("banking")
+        n_defensive = sectors.count("defensive")
+
         if regime == 0:  # bull
-            return np.array([0.25, 0.25, 0.20, 0.15, 0.05, 0.10])
+            growth_share, bank_share, def_share = 0.40, 0.35, 0.25
         elif regime == 1:  # bear
-            return np.array([0.10, 0.10, 0.10, 0.15, 0.30, 0.25])
+            growth_share, bank_share, def_share = 0.20, 0.20, 0.60
         else:  # sideways
-            return np.array([0.15, 0.15, 0.15, 0.20, 0.15, 0.20])
+            growth_share, bank_share, def_share = 0.30, 0.30, 0.40
+
+        weights = np.zeros(num_assets)
+        for i, s in enumerate(sectors):
+            if s == "growth" and n_growth > 0:
+                weights[i] = growth_share / n_growth
+            elif s == "banking" and n_banking > 0:
+                weights[i] = bank_share / n_banking
+            elif s == "defensive" and n_defensive > 0:
+                weights[i] = def_share / n_defensive
+            else:
+                weights[i] = 1.0 / num_assets
+
+        return weights / weights.sum()
 
     # Fallback: equal weights
     return np.ones(num_assets) / num_assets

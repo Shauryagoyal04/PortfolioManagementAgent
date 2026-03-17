@@ -59,11 +59,11 @@ def train():
 
     from app.config import TRAIN_START, TRAIN_END
 
-    print("Fetching Training Data (2010-2020)...")
+    print("Fetching Training Data (2000-2020)...")
     try:
-        df = load_stock_data("AAPL_train")
+        df = load_stock_data("RELIANCE.NS_train")
     except FileNotFoundError:
-        df = fetch_stock_data_by_date("AAPL", start=TRAIN_START, end=TRAIN_END, save_suffix="_train")
+        df = fetch_stock_data_by_date("RELIANCE.NS", start=TRAIN_START, end=TRAIN_END, save_suffix="_train")
 
     print("Generating Features...")
     df = add_features(df)

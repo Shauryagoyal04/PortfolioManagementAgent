@@ -21,11 +21,24 @@ const RISK_OPTIONS = [
   },
 ];
 
-const ASSETS = ["AAPL", "MSFT", "GOOGL", "SPY", "TLT", "GLD"];
+const ASSET_GROUPS = [
+  {
+    label: "Growth",
+    stocks: ["Reliance", "Infosys", "Wipro", "L&T", "Bharti Airtel"],
+  },
+  {
+    label: "Banking",
+    stocks: ["HDFC Bank", "ICICI Bank", "SBI", "Kotak Bank", "Axis Bank"],
+  },
+  {
+    label: "Defensive",
+    stocks: ["ITC", "Hindustan Unilever", "Sun Pharma", "Titan", "Maruti"],
+  },
+];
 
 export default function Home() {
   const router = useRouter();
-  const [principal, setPrincipal] = useState(10000);
+  const [principal, setPrincipal] = useState(100000);
   const [risk, setRisk] = useState("medium");
   const [timeFrame, setTimeFrame] = useState(3);
   const [expectedReturn, setExpectedReturn] = useState<string>("");
@@ -52,8 +65,9 @@ export default function Home() {
             AI Portfolio Manager
           </h1>
           <p className="text-gray-500">
-            Adaptive portfolio optimization using ML models trained on 2010-2020
-            data, with results from 2021 onwards.
+            Indian stock portfolio optimization using LSTM prediction, HMM regime
+            detection, and Markowitz optimization. Trained on 2005-2020, results
+            from 2021 onwards.
           </p>
         </div>
 
@@ -65,18 +79,17 @@ export default function Home() {
           {/* Principal Amount */}
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-2">
-              Principal Amount (USD)
+              Principal Amount (INR)
             </label>
             <input
               type="number"
-              min={1000}
-              step={1000}
+              min={10000}
+              step={10000}
               value={principal}
               onChange={(e) => setPrincipal(Number(e.target.value))}
               className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-lg"
               required
             />
-            <p className="text-xs text-gray-400 mt-1">Minimum: $1,000</p>
           </div>
 
           {/* Risk Tolerance */}
@@ -90,7 +103,7 @@ export default function Home() {
                   key={opt.value}
                   type="button"
                   onClick={() => setRisk(opt.value)}
-                  className={`p-4 rounded-lg border-2 text-left transition-all ${
+                  className={`p-4 rounded-lg border-2 text-left transition-all cursor-pointer ${
                     risk === opt.value
                       ? "border-blue-500 bg-blue-50"
                       : "border-gray-200 hover:border-gray-300"
@@ -135,24 +148,31 @@ export default function Home() {
               step={0.5}
               value={expectedReturn}
               onChange={(e) => setExpectedReturn(e.target.value)}
-              placeholder="e.g. 12"
+              placeholder="e.g. 15"
               className="w-full px-4 py-3 rounded-lg border border-gray-300 focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
             />
           </div>
 
           {/* Asset Universe */}
           <div className="bg-gray-50 rounded-lg p-4">
-            <p className="text-xs font-medium text-gray-500 mb-2">
-              Asset Universe
+            <p className="text-xs font-medium text-gray-500 mb-3">
+              15 Indian Stocks (NSE)
             </p>
-            <div className="flex flex-wrap gap-2">
-              {ASSETS.map((a) => (
-                <span
-                  key={a}
-                  className="px-3 py-1 bg-white rounded-full text-xs font-medium text-gray-700 border border-gray-200"
-                >
-                  {a}
-                </span>
+            <div className="space-y-2">
+              {ASSET_GROUPS.map((group) => (
+                <div key={group.label}>
+                  <p className="text-xs text-gray-400 mb-1">{group.label}</p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {group.stocks.map((s) => (
+                      <span
+                        key={s}
+                        className="px-2 py-0.5 bg-white rounded-full text-xs text-gray-700 border border-gray-200"
+                      >
+                        {s}
+                      </span>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>

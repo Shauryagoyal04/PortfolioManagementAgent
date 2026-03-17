@@ -42,10 +42,13 @@ def fetch_multi_asset_data(tickers, period="5y"):
             print(f"Warning: No data for {ticker}")
             continue
 
+        if df.index.tz is not None:
+            df.index = df.index.tz_localize(None)
+
         data[ticker] = df["Close"]
 
     combined_df = pd.DataFrame(data)
-
+    combined_df = combined_df.ffill().bfill()
     combined_df.dropna(inplace=True)
 
     os.makedirs(DATA_DIR, exist_ok=True)
@@ -121,16 +124,31 @@ def fetch_multi_asset_data_by_date(tickers, start="2010-01-01", end="2020-12-31"
             print(f"Warning: No data for {ticker}")
             continue
 
+        # Normalize timezone-aware index to timezone-naive
+        if df.index.tz is not None:
+            df.index = df.index.tz_localize(None)
+
         data[ticker] = df["Close"]
 
     combined_df = pd.DataFrame(data)
+
+    # Forward-fill then back-fill to handle different trading calendars
+    # (e.g., Indian holidays vs US holidays)
+    combined_df = combined_df.ffill().bfill()
+
+    # Drop any rows that are still all-NaN (shouldn't happen after ffill/bfill)
+    combined_df.dropna(how="all", inplace=True)
+
+    print(f"Combined shape before any remaining NaN drop: {combined_df.shape}")
+
+    # Drop rows where any column is still NaN (edge case: very start of data)
     combined_df.dropna(inplace=True)
 
     os.makedirs(DATA_DIR, exist_ok=True)
     file_path = os.path.join(DATA_DIR, filename)
     combined_df.to_csv(file_path)
 
-    print(f"Multi-asset data saved to {file_path}")
+    print(f"Multi-asset data saved to {file_path} ({combined_df.shape[0]} rows, {combined_df.shape[1]} assets)")
     return combined_df
 
 
@@ -158,7 +176,10 @@ def load_train_data():
     if not os.path.exists(path):
         raise FileNotFoundError(f"Training data not found: {path}")
     df = pd.read_csv(path, index_col=0)
-    df.index = pd.to_datetime(df.index, utc=True).tz_localize(None)
+    df.index = pd.to_datetime(df.index)
+    # Remove timezone if present
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
     return df
 
 
@@ -168,5 +189,7 @@ def load_test_data():
     if not os.path.exists(path):
         raise FileNotFoundError(f"Test data not found: {path}")
     df = pd.read_csv(path, index_col=0)
-    df.index = pd.to_datetime(df.index, utc=True).tz_localize(None)
+    df.index = pd.to_datetime(df.index)
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
     return df

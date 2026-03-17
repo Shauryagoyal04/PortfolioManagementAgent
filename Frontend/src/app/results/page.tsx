@@ -115,8 +115,8 @@ function ResultsContent() {
           <RegimeInfo
             currentRegime={data.current_regime_label}
             distribution={data.regime_distribution}
-            dqnUsed={data.dqn_used}
-            actionDistribution={data.action_distribution}
+            lstmUsed={data.lstm_used}
+            lstmSignal={data.lstm_signal}
           />
         </div>
 
