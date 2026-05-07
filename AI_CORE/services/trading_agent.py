@@ -1,24 +1,31 @@
-import time
+"""
+Trading Agent — wraps DQN for live/inference use.
+"""
+
 import numpy as np
 
 from services.data_services import fetch_stock_data
 from services.feature_engineering import add_features
 from services.regime_detection import detect_market_regime
 
-from models.lstm_model import load_lstm_model, predict_lstm
+from models.lstm_model import load_lstm_model
 from models.regime_model import load_hmm_model
-from models.dqn_agent import DQNAgent
+from models.dqn_agent import DQNAgent, build_dqn_state, decode_action, DQN_MODEL_PATH
 
+import os
 import torch
 
 
 class TradingAgent:
 
     def __init__(self):
-
         self.lstm = load_lstm_model()
-        self.rl = DQNAgent.load()
-        self.rl.epsilon = 0.0  # no exploration in live mode
+
+        if os.path.exists(DQN_MODEL_PATH):
+            self.rl = DQNAgent.load()
+            self.rl.epsilon = 0.0  # no exploration in live mode
+        else:
+            self.rl = None
 
     def get_state(self, df):
         """Build a state vector from the latest data."""
@@ -45,8 +52,14 @@ class TradingAgent:
     def decide_action(self, state):
         """Use RL agent to decide action."""
 
-        action = self.rl.act(state)
+        if self.rl is None:
+            return 0, "hold"
 
-        action_map = {0: "hold", 1: "rebalance_equal", 2: "overweight_stocks", 3: "overweight_defensive"}
+        action = self.rl.act_greedy(state)
+        strategy = decode_action(action)
 
-        return action, action_map.get(action, "hold")
+        action_label = f"{strategy['risk_level']}_k{strategy['max_assets']}"
+        if strategy["rebalance"]:
+            action_label += "_rebal"
+
+        return action, action_label

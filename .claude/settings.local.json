@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npx create-next-app@latest . --typescript --tailwind --eslint --app --src-dir --import-alias \"@/*\" --yes)",
+      "Bash(mkdir -p frontend-temp)",
+      "Bash(cp -r /Users/sarthak.tripathi/Downloads/MINOR2/frontend-temp/* /Users/sarthak.tripathi/Downloads/MINOR2/Frontend/)",
+      "Bash(cp -r /Users/sarthak.tripathi/Downloads/MINOR2/frontend-temp/.* /Users/sarthak.tripathi/Downloads/MINOR2/Frontend/)",
+      "Bash(npm install recharts)",
+      "Bash(npm run build)",
+      "Bash(npm install)",
+      "Bash(python3 -c \":*)",
+      "Bash(python3:*)",
+      "Bash(ls /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/data/raw/*.csv)",
+      "Bash(ls data/raw/*.csv)",
+      "Bash(MPLBACKEND=Agg python3 train_lstm.py)",
+      "Bash(pkill -f train_rl.py)",
+      "Bash(pkill -f uvicorn)",
+      "Bash(pkill -f \"next dev\")",
+      "Bash(pkill -f \"node.*next\")",
+      "Bash(wc -l /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/app/main.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/app/run_pipeline.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/app/config.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/models/lstm_model.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/models/regime_model.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/models/portfolio_optimizer.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/services/*.py /Users/sarthak.tripathi/Downloads/MINOR2/AI_CORE/train_*.py /Users/sarthak.tripathi/Downloads/MINOR2/Frontend/src/**/*.tsx /Users/sarthak.tripathi/Downloads/MINOR2/Frontend/src/**/*.ts /Users/sarthak.tripathi/Downloads/MINOR2/Frontend/src/app/globals.css)",
+      "Bash(find /Users/sarthak.tripathi/Downloads/MINOR2 -not -path */node_modules/* -type d)",
+      "Bash(find /Users/sarthak.tripathi/Downloads/MINOR2 -name dqn* -o -name qaoa* -o -name *rl*)"
+    ]
+  }
+}

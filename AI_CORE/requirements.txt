@@ -8,6 +8,11 @@ scipy>=1.11.0
 # Market Regime Detection
 hmmlearn>=0.3.0
 
+# Quantum Computing (QAOA)
+qiskit>=1.0.0
+qiskit-optimization>=0.6.0
+qiskit-algorithms>=0.3.0
+
 # Data
 yfinance>=0.2.28
 

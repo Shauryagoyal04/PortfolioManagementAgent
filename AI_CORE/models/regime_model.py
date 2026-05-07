@@ -11,7 +11,7 @@ class MarketRegimeDetector:
 
     def __init__(self, n_states=3):
         self.n_states = n_states
-        self.model = GaussianHMM(n_components=n_states, covariance_type="diag", n_iter=1000)
+        self.model = GaussianHMM(n_components=n_states, covariance_type="diag", n_iter=100)
 
     def prepare_features(self, df):
 
@@ -21,7 +21,16 @@ class MarketRegimeDetector:
         data = pd.concat([returns, volatility], axis=1).dropna()
         data.columns = ["returns", "volatility"]
 
-        return data
+        # Normalize to prevent overflow in HMM matmul operations
+        from sklearn.preprocessing import StandardScaler
+        self._scaler = StandardScaler()
+        data_scaled = pd.DataFrame(
+            self._scaler.fit_transform(data),
+            index=data.index,
+            columns=data.columns,
+        )
+
+        return data_scaled
 
     def train(self, df):
 

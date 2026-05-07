@@ -231,16 +231,117 @@ def portfolio_analysis(req: PortfolioRequest):
 
 @app.post("/api/pipeline")
 def full_pipeline(req: PipelineRequest):
-    """Run the full pipeline and return results."""
+    """Run the full 5-stage pipeline and return results."""
 
-    from app.run_pipeline import run_pipeline
+    from app.run_pipeline import run_user_pipeline
 
     try:
-        results, portfolio_values = run_pipeline(
-            fetch_new_data=req.fetch_new_data,
-            use_rl=req.use_rl,
+        results = run_user_pipeline(
+            principal_amount=100000,
+            risk_tolerance="medium",
+            time_frame=3,
         )
-        results["portfolio_values_last100"] = portfolio_values[-100:].tolist()
         return results
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/portfolio/classical")
+def portfolio_classical(req: PortfolioRequest):
+    """
+    Run the classical SA-QUBO pipeline (no Qiskit / no quantum circuits).
+    Stage 4 uses Simulated Annealing to solve the same QUBO as QAOA.
+    """
+    from app.run_pipeline_classical import run_classical_pipeline
+
+    try:
+        results = run_classical_pipeline(
+            principal_amount=req.principal_amount,
+            risk_tolerance=req.risk_tolerance,
+            time_frame=req.time_frame,
+            expected_return=req.expected_return,
+        )
+        return results
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/portfolio/compare")
+def portfolio_compare(req: PortfolioRequest):
+    """
+    Run both pipelines (QAOA and classical SA-QUBO) and return a side-by-side
+    comparison of selected assets and key performance metrics.
+    """
+    import traceback
+    from app.run_pipeline import run_user_pipeline
+    from app.run_pipeline_classical import run_classical_pipeline
+    from app.config import DEFAULT_ASSETS, TEST_START
+    from services.data_services import load_test_data, fetch_test_data, fetch_regime_proxy_data
+
+    # ── Load shared data once for both pipelines ───────────────────
+    try:
+        _price_df = load_test_data()
+        _available = [a for a in DEFAULT_ASSETS if a in _price_df.columns]
+        if len(_available) < len(DEFAULT_ASSETS) * 0.5:
+            _price_df = fetch_test_data(DEFAULT_ASSETS)
+        else:
+            _price_df = _price_df[[c for c in _price_df.columns if c in DEFAULT_ASSETS]]
+    except FileNotFoundError:
+        _price_df = fetch_test_data(DEFAULT_ASSETS)
+
+    try:
+        _regime_proxy = fetch_regime_proxy_data(start=TEST_START)
+    except Exception:
+        _regime_proxy = None
+
+    try:
+        qaoa_result = run_user_pipeline(
+            principal_amount=req.principal_amount,
+            risk_tolerance=req.risk_tolerance,
+            time_frame=req.time_frame,
+            expected_return=req.expected_return,
+            price_df=_price_df,
+            regime_proxy_series=_regime_proxy,
+        )
+    except Exception as e:
+        tb = traceback.format_exc()
+        print(f"[ERROR] QAOA pipeline failed:\n{tb}")
+        raise HTTPException(status_code=500, detail=f"QAOA pipeline failed: {e}")
+
+    try:
+        sa_result = run_classical_pipeline(
+            principal_amount=req.principal_amount,
+            risk_tolerance=req.risk_tolerance,
+            time_frame=req.time_frame,
+            expected_return=req.expected_return,
+            price_df=_price_df,
+            regime_proxy_series=_regime_proxy,
+        )
+    except Exception as e:
+        tb = traceback.format_exc()
+        print(f"[ERROR] Classical pipeline failed:\n{tb}")
+        raise HTTPException(status_code=500, detail=f"Classical pipeline failed: {e}")
+
+    try:
+        comparison = {
+            "selected_assets_qaoa": qaoa_result.get("qaoa_selected_assets", []),
+            "selected_assets_sa":   sa_result.get("sa_selected_assets", []),
+            "sharpe_qaoa":          qaoa_result["risk_metrics"]["sharpe_ratio"],
+            "sharpe_sa":            sa_result["risk_metrics"]["sharpe_ratio"],
+            "total_return_pct_qaoa": qaoa_result["total_return_pct"],
+            "total_return_pct_sa":   sa_result["total_return_pct"],
+            "final_value_qaoa":     qaoa_result["final_portfolio_value"],
+            "final_value_sa":       sa_result["final_portfolio_value"],
+            "max_drawdown_qaoa":    qaoa_result["risk_metrics"]["max_drawdown"],
+            "max_drawdown_sa":      sa_result["risk_metrics"]["max_drawdown"],
+        }
+    except Exception as e:
+        tb = traceback.format_exc()
+        print(f"[ERROR] Comparison dict failed:\n{tb}")
+        raise HTTPException(status_code=500, detail=f"Comparison failed: {e}")
+
+    return {
+        "qaoa_pipeline": qaoa_result,
+        "classical_sa_pipeline": sa_result,
+        "comparison": comparison,
+    }

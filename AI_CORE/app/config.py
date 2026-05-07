@@ -1,19 +1,26 @@
 import os
+import json
 
 # ── Paths ──────────────────────────────────────────────────────────
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data", "raw")
 MODELS_DIR = os.path.join(BASE_DIR, "models", "saved")
 
-# ── Assets (Indian NSE — 15 stocks) ───────────────────────────────
-DEFAULT_ASSETS = [
-    # Growth
-    "RELIANCE.NS", "INFY.NS", "WIPRO.NS", "LT.NS", "BHARTIARTL.NS",
-    # Banking
-    "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
-    # Defensive
-    "ITC.NS", "HINDUNILVR.NS", "SUNPHARMA.NS", "TITAN.NS", "MARUTI.NS",
-]
+# ── Regime proxy: Nifty 50 index ──────────────────────────────────
+REGIME_PROXY = "^NSEI"
+
+# ── Assets (Nifty 500) ────────────────────────────────────────────
+_tickers_path = os.path.join(BASE_DIR, "data", "nifty500_tickers.json")
+try:
+    with open(_tickers_path) as _f:
+        DEFAULT_ASSETS = json.load(_f)
+except FileNotFoundError:
+    # Fallback to original 15 stocks if JSON not found
+    DEFAULT_ASSETS = [
+        "RELIANCE.NS", "INFY.NS", "WIPRO.NS", "LT.NS", "BHARTIARTL.NS",
+        "HDFCBANK.NS", "ICICIBANK.NS", "SBIN.NS", "KOTAKBANK.NS", "AXISBANK.NS",
+        "ITC.NS", "HINDUNILVR.NS", "SUNPHARMA.NS", "TITAN.NS", "MARUTI.NS",
+    ]
 
 # ── Model Params ───────────────────────────────────────────────────
 LSTM_SEQ_LENGTH = 20

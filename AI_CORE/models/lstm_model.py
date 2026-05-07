@@ -1,8 +1,9 @@
 import torch
 import torch.nn as nn
 import os
+import re
 
-MODEL_PATH = "models/saved/lstm_model.pt"
+MODELS_DIR = "models/saved"
 
 
 class LSTMModel(nn.Module):
@@ -33,7 +34,22 @@ class LSTMModel(nn.Module):
         return out
 
 
-def save_lstm_model(model, path=MODEL_PATH):
+def _safe_ticker(ticker: str) -> str:
+    """Convert ticker like 'RELIANCE.NS' to safe filename 'RELIANCE_NS'."""
+    return re.sub(r'[^A-Za-z0-9_]', '_', ticker)
+
+
+def get_model_path(ticker: str) -> str:
+    """Get the saved model path for a specific ticker."""
+    return os.path.join(MODELS_DIR, f"lstm_{_safe_ticker(ticker)}.pt")
+
+
+def save_lstm_model(model, ticker: str = None, path: str = None):
+    if path is None:
+        if ticker is None:
+            path = os.path.join(MODELS_DIR, "lstm_model.pt")
+        else:
+            path = get_model_path(ticker)
 
     os.makedirs(os.path.dirname(path), exist_ok=True)
 
@@ -47,7 +63,12 @@ def save_lstm_model(model, path=MODEL_PATH):
     print(f"LSTM model saved to {path}")
 
 
-def load_lstm_model(path=MODEL_PATH):
+def load_lstm_model(ticker: str = None, path: str = None):
+    if path is None:
+        if ticker is None:
+            path = os.path.join(MODELS_DIR, "lstm_model.pt")
+        else:
+            path = get_model_path(ticker)
 
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
 
@@ -60,6 +81,24 @@ def load_lstm_model(path=MODEL_PATH):
     model.eval()
 
     return model
+
+
+def has_trained_model(ticker: str) -> bool:
+    """Check if a trained LSTM model exists for the given ticker."""
+    return os.path.exists(get_model_path(ticker))
+
+
+def list_trained_models() -> list:
+    """Return list of tickers that have trained LSTM models."""
+    if not os.path.exists(MODELS_DIR):
+        return []
+    tickers = []
+    for f in os.listdir(MODELS_DIR):
+        if f.startswith("lstm_") and f.endswith(".pt") and f != "lstm_model.pt":
+            # Reverse the safe name — not perfect but sufficient for display
+            name = f[5:-3]  # strip "lstm_" and ".pt"
+            tickers.append(name)
+    return tickers
 
 
 def predict_lstm(model, data_tensor):

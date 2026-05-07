@@ -9,7 +9,6 @@ def detect_market_regime(df, n_states=3):
     detector = MarketRegimeDetector(n_states=n_states)
 
     features = detector.train(df)
-
     regimes = detector.predict_regime(features)
 
     df = df.loc[features.index].copy()

@@ -56,9 +56,39 @@ export interface PortfolioResponse {
     neutral_days: number;
   };
 
+  // QAOA pipeline fields
+  qaoa_selected_assets?: string[];
+  qaoa_selection_mask?: number[];
+
+  // Classical SA pipeline fields
+  sa_selected_assets?: string[];
+  sa_selection_mask?: number[];
+
+  pipeline_type?: string;
+  pipeline_stages?: string[];
+
   monthly_allocations: MonthlyAllocation[];
   portfolio_values: DailyValue[];
 
   data_start: string;
   data_end: string;
+}
+
+export interface ComparisonSummary {
+  selected_assets_qaoa: string[];
+  selected_assets_sa: string[];
+  sharpe_qaoa: number;
+  sharpe_sa: number;
+  total_return_pct_qaoa: number;
+  total_return_pct_sa: number;
+  final_value_qaoa: number;
+  final_value_sa: number;
+  max_drawdown_qaoa: number;
+  max_drawdown_sa: number;
+}
+
+export interface CompareResponse {
+  qaoa_pipeline: PortfolioResponse;
+  classical_sa_pipeline: PortfolioResponse;
+  comparison: ComparisonSummary;
 }
