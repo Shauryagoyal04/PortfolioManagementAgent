@@ -24,7 +24,10 @@ except FileNotFoundError:
 
 # ── Model Params ───────────────────────────────────────────────────
 LSTM_SEQ_LENGTH = 20
-LSTM_EPOCHS = 30
+LSTM_EPOCHS = 100          # upper limit; training stops early when validation stops improving
+LSTM_PATIENCE = 10         # epochs without validation improvement before stopping
+LSTM_BATCH_SIZE = 64
+LSTM_LEARNING_RATE = 1e-3
 LSTM_HIDDEN_SIZE = 64
 LSTM_NUM_LAYERS = 2
 

@@ -9,14 +9,20 @@ portfolio state) and outputs a discrete action encoding strategy parameters:
 
 Action space: 3 risk levels x 4 asset counts x 2 rebalance = 24 discrete actions
 
-State vector:
-  - Predicted returns per asset (n floats)
+State vector (23 floats, the same for any number of stocks):
+  - Summary of the expected annual returns across the stocks that can be
+    bought (8 floats): mean, median, spread, share positive, and the average
+    of the best 5 / 8 / 10 / 12, i.e. what each choice of k would hold
   - Regime one-hot (3 floats)
   - Regime transition probs (flattened 3x3 = 9 floats)
   - Portfolio metrics: cash_ratio, drawdown_from_peak, days_since_rebalance (3 floats)
 
-Reward: Sharpe-like = (portfolio_return - risk_free) / (volatility + eps)
-        with penalty for large drawdowns.
+The old state held one raw daily return per stock, so a model trained on one
+universe could not be used on another, and it was trained on trailing returns
+while it was fed LSTM forecasts live.
+
+Reward: monthly Sharpe = (month return - risk-free) / month volatility,
+        with a penalty for drawdowns beyond 5%.
 """
 
 import os
@@ -28,8 +34,9 @@ from collections import deque
 import random
 import joblib
 
-MODELS_DIR = "models/saved"
+from app.config import MODELS_DIR
 DQN_MODEL_PATH = os.path.join(MODELS_DIR, "dqn_agent.pt")
+STATE_VERSION = 2
 
 # ── Action decoding table ─────────────────────────────────────────
 RISK_LEVELS = ["Conservative", "Moderate", "Aggressive"]
@@ -187,6 +194,7 @@ class DQNAgent:
             "q_network": self.q_network.state_dict(),
             "target_network": self.target_network.state_dict(),
             "epsilon": self.epsilon,
+            "state_version": STATE_VERSION,
         }, path)
         print(f"DQN agent saved to {path}")
 
@@ -200,45 +208,53 @@ class DQNAgent:
         agent.q_network.load_state_dict(checkpoint["q_network"])
         agent.target_network.load_state_dict(checkpoint["target_network"])
         agent.epsilon = checkpoint.get("epsilon", 0.0)
+        agent.state_version = checkpoint.get("state_version", 1)
         return agent
 
 
 # ── State builder ─────────────────────────────────────────────────
 
-def build_dqn_state(predicted_returns, regime_label, transition_matrix,
-                     cash_ratio=1.0, drawdown=0.0, days_since_rebalance=0,
-                     num_assets=15):
+RETURN_SUMMARY_SIZE = 4 + len(MAX_ASSET_OPTIONS)
+
+
+def summarize_expected_returns(expected_returns):
+    """Fixed-size summary of annual expected returns (any number of stocks)."""
+    r = np.asarray(expected_returns, dtype=float)
+    r = np.sort(r[np.isfinite(r)])[::-1]
+    if len(r) == 0:
+        return np.zeros(RETURN_SUMMARY_SIZE)
+    top = [r[:k].mean() for k in MAX_ASSET_OPTIONS]
+    summary = np.array([r.mean(), np.median(r), r.std(), (r > 0).mean()] + top)
+    return np.clip(summary, -3.0, 3.0)
+
+
+def build_dqn_state(expected_returns, regime_label, transition_matrix,
+                     cash_ratio=1.0, drawdown=0.0, days_since_rebalance=0):
     """
     Build a flat state vector for the DQN from upstream outputs.
 
-    predicted_returns: array of shape (n,) — predicted return per asset
-    regime_label: int in {0, 1, 2}
-    transition_matrix: array of shape (k, k) — HMM transition probs
+    expected_returns: annual expected return per buyable stock (LSTM based)
+    regime_label: int in {0 Bull, 1 Bear, 2 Sideways}
+    transition_matrix: (3, 3) HMM transition probs in label order
     cash_ratio: float 0-1
     drawdown: float (negative)
-    days_since_rebalance: int
+    days_since_rebalance: trading days
     """
-    # Pad/truncate predicted returns to fixed size
-    pr = np.zeros(num_assets)
-    pr[:len(predicted_returns)] = predicted_returns[:num_assets]
-
-    # Regime one-hot
     regime_oh = np.zeros(3)
-    regime_oh[min(regime_label, 2)] = 1.0
+    regime_oh[min(int(regime_label), 2)] = 1.0
 
-    # Transition matrix flattened (3x3 = 9)
     trans = np.zeros(9)
     if transition_matrix is not None:
         flat = np.array(transition_matrix).flatten()
         trans[:len(flat)] = flat[:9]
 
-    # Portfolio state
-    portfolio_state = np.array([cash_ratio, drawdown, days_since_rebalance / 30.0])
+    portfolio_state = np.array([cash_ratio, drawdown, min(days_since_rebalance, 252) / 21.0])
 
-    state = np.concatenate([pr, regime_oh, trans, portfolio_state])
+    state = np.concatenate([summarize_expected_returns(expected_returns), regime_oh, trans, portfolio_state])
     return state.astype(np.float32)
 
 
-def get_state_size(num_assets=15):
-    """Return the expected state vector length."""
-    return num_assets + 3 + 9 + 3  # returns + regime_oh + trans + portfolio
+def get_state_size(num_assets=None):
+    """Length of the state vector. It no longer depends on the number of stocks;
+    the argument is accepted for old callers."""
+    return RETURN_SUMMARY_SIZE + 3 + 9 + 3

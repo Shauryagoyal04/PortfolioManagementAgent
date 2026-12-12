@@ -4,7 +4,12 @@ from models.regime_model import MarketRegimeDetector, load_hmm_model
 
 
 def detect_market_regime(df, n_states=3):
-    """Train a new HMM on the data and add regime column to df."""
+    """Train a new HMM on the data and add a labelled regime column to df.
+
+    This looks at the whole series, so it is only for describing history.
+    Backtests and live use should load the saved model (load_regime_detector)
+    and use its causal regime_series().
+    """
 
     detector = MarketRegimeDetector(n_states=n_states)
 
@@ -15,6 +20,14 @@ def detect_market_regime(df, n_states=3):
     df["regime"] = regimes
 
     return df
+
+
+def load_regime_detector():
+    """The saved NIFTY 50 regime detector, or None if it has not been trained."""
+    try:
+        return load_hmm_model()
+    except (FileNotFoundError, OSError):
+        return None
 
 
 def detect_regime_from_model(hmm_model, returns):

@@ -15,7 +15,7 @@ from pydantic import BaseModel
 from typing import Optional
 import numpy as np
 
-from app.config import DEFAULT_ASSETS
+from app.config import DEFAULT_ASSETS, RISK_FREE_RATE
 from services.investor_profile import InvestorProfile
 from services.data_services import fetch_multi_asset_data, load_multi_asset_data, fetch_stock_data
 from services.feature_engineering import add_features
@@ -129,7 +129,7 @@ def optimize(req: PipelineRequest):
         "weights": {asset: round(float(w), 4) for asset, w in zip(price_df.columns, weights)},
         "expected_annual_return": round(float(expected_ret), 4),
         "expected_annual_volatility": round(float(expected_vol), 4),
-        "sharpe_ratio": round(float((expected_ret - 0.02) / (expected_vol + 1e-9)), 4),
+        "sharpe_ratio": round(float((expected_ret - RISK_FREE_RATE) / (expected_vol + 1e-9)), 4),
     }
 
 
@@ -276,18 +276,10 @@ def portfolio_compare(req: PortfolioRequest):
     from app.run_pipeline import run_user_pipeline
     from app.run_pipeline_classical import run_classical_pipeline
     from app.config import DEFAULT_ASSETS, TEST_START
-    from services.data_services import load_test_data, fetch_test_data, fetch_regime_proxy_data
+    from services.data_services import get_test_data, fetch_regime_proxy_data
 
-    # ── Load shared data once for both pipelines ───────────────────
-    try:
-        _price_df = load_test_data()
-        _available = [a for a in DEFAULT_ASSETS if a in _price_df.columns]
-        if len(_available) < len(DEFAULT_ASSETS) * 0.5:
-            _price_df = fetch_test_data(DEFAULT_ASSETS)
-        else:
-            _price_df = _price_df[[c for c in _price_df.columns if c in DEFAULT_ASSETS]]
-    except FileNotFoundError:
-        _price_df = fetch_test_data(DEFAULT_ASSETS)
+    # ── Load shared data once for both pipelines (topped up to today) ──
+    _price_df = get_test_data(DEFAULT_ASSETS)
 
     try:
         _regime_proxy = fetch_regime_proxy_data(start=TEST_START)

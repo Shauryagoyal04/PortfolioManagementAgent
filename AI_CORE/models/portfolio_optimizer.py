@@ -1,14 +1,25 @@
 import numpy as np
 from scipy.optimize import minimize
+from app.config import RISK_FREE_RATE
 
 
-def optimize_portfolio(returns, risk_free_rate=0.02):
+def _annual_means(returns, expected_returns):
+    if expected_returns is None:
+        return returns.mean().values * 252  # annualized history
+    return np.asarray(expected_returns, dtype=float)
+
+
+def optimize_portfolio(returns, risk_free_rate=RISK_FREE_RATE, expected_returns=None):
     """
     Markowitz Mean-Variance Optimization.
     Finds the portfolio weights that maximize the Sharpe Ratio.
+
+    returns: daily returns used for the covariance (and, by default, the means).
+    expected_returns: optional annual expected return per asset (e.g. from the
+        LSTM) to use instead of the historical mean.
     """
 
-    mean_returns = returns.mean() * 252  # annualized
+    mean_returns = _annual_means(returns, expected_returns)
     cov_matrix = returns.cov() * 252      # annualized
 
     num_assets = len(mean_returns)
@@ -42,13 +53,13 @@ def optimize_portfolio(returns, risk_free_rate=0.02):
     return weights, portfolio_return, portfolio_vol
 
 
-def optimize_for_target_return(returns, target_return, risk_free_rate=0.02):
+def optimize_for_target_return(returns, target_return, risk_free_rate=RISK_FREE_RATE, expected_returns=None):
     """
     Minimize portfolio volatility subject to achieving a target annual return.
     If the target is infeasible (higher than max achievable), fall back to
     maximizing Sharpe ratio.
     """
-    mean_returns = returns.mean() * 252
+    mean_returns = _annual_means(returns, expected_returns)
     cov_matrix = returns.cov() * 252
     num_assets = len(mean_returns)
 
@@ -79,7 +90,7 @@ def optimize_for_target_return(returns, target_return, risk_free_rate=0.02):
         return weights, portfolio_return, port_vol
 
     # Target infeasible — fall back to max Sharpe
-    return optimize_portfolio(returns, risk_free_rate)
+    return optimize_portfolio(returns, risk_free_rate, expected_returns)
 
 
 def min_variance_portfolio(returns):

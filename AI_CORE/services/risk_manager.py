@@ -1,9 +1,12 @@
 import numpy as np
 
+from app.config import RISK_FREE_RATE, MAX_DRAWDOWN_LIMIT, VAR_LIMIT, VOLATILITY_LIMIT
 
-def calculate_sharpe(returns, risk_free_rate=0.02 / 252):
 
-    excess = np.array(returns) - risk_free_rate
+def calculate_sharpe(returns, risk_free_rate=RISK_FREE_RATE):
+    """Annualised Sharpe ratio of daily returns; risk_free_rate is annual."""
+
+    excess = np.array(returns) - risk_free_rate / 252
     return np.mean(excess) / (np.std(excess) + 1e-9) * np.sqrt(252)
 
 
@@ -34,7 +37,8 @@ def calculate_portfolio_volatility(returns):
 class RiskManager:
     """Monitors portfolio risk and can flag when limits are breached."""
 
-    def __init__(self, max_drawdown_limit=-0.15, var_limit=-0.03, volatility_limit=0.30):
+    def __init__(self, max_drawdown_limit=MAX_DRAWDOWN_LIMIT, var_limit=VAR_LIMIT,
+                 volatility_limit=VOLATILITY_LIMIT):
 
         self.max_drawdown_limit = max_drawdown_limit
         self.var_limit = var_limit

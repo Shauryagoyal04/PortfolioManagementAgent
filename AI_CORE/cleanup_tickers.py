@@ -1,7 +1,8 @@
 import json, os, re
 
-saved_dir = "models/saved"
-ticker_file = "data/nifty500_tickers.json"
+_here = os.path.dirname(os.path.abspath(__file__))
+saved_dir = os.path.join(_here, "models", "saved")
+ticker_file = os.path.join(_here, "data", "nifty500_tickers.json")
 
 model_tickers = set()
 for f in os.listdir(saved_dir):

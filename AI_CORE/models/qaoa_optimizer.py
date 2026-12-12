@@ -22,43 +22,64 @@ warnings.filterwarnings("ignore", category=SparseEfficiencyWarning)
 
 
 def build_qubo_matrix(predicted_returns, cov_matrix, risk_aversion=0.5,
-                      target_k=8, penalty_strength=2.0, sector_indices=None,
+                      target_k=8, penalty_strength=None, sector_indices=None,
                       sector_limits=None):
     """
-    Build the QUBO matrix Q for asset selection.
+    Build the QUBO matrix Q for asset selection, minimised as z^T Q z.
 
-    Q_ij = -lambda * R_i (diagonal, return incentive)
-           + (1-lambda) * Sigma_ij (off-diagonal, covariance penalty)
-           + penalty * (cardinality constraint)
+    Q = -lambda * diag(R_hat) + (1-lambda) * Sigma + P * cardinality
 
-    The cardinality constraint sum(z) = k is encoded as:
-        penalty * (sum(z) - k)^2 = penalty * (sum_i z_i^2 + 2*sum_{i<j} z_i*z_j - 2k*sum_i z_i + k^2)
-    Since z_i is binary, z_i^2 = z_i, so this adds to diagonal and off-diagonal terms.
+    Pass R_hat and Sigma in the same units (both annual). The cardinality
+    constraint sum(z) = k is encoded as P * (sum(z) - k)^2. With z binary
+    (z_i^2 = z_i) that expands to
+        P * [ sum_i (1 - 2k) z_i  +  2 * sum_{i<j} z_i z_j ]  + const.
+    Because z^T Q z counts Q[i,j] and Q[j,i] both, each off-diagonal entry gets P,
+    giving the required 2P per pair. (Adding 2P to each entry, as before, counted
+    the pair term twice and made the minimum sit near k/2 assets.)
+
+    penalty_strength=None picks P larger than any gain from adding or removing
+    one asset, so every optimum holds exactly k assets.
     """
+    predicted_returns = np.asarray(predicted_returns, dtype=float)
+    cov_matrix = np.asarray(cov_matrix, dtype=float)
     n = len(predicted_returns)
     Q = np.zeros((n, n))
 
     lam = risk_aversion
 
     # Return incentive (diagonal) — we want to maximize return, so negate
-    for i in range(n):
-        Q[i, i] += -lam * predicted_returns[i]
+    Q[np.diag_indices(n)] += -lam * predicted_returns
 
     # Covariance penalty (off-diagonal + diagonal variance)
     Q += (1 - lam) * cov_matrix
 
-    # Cardinality constraint: penalty * (sum(z) - k)^2
-    # Expanding: penalty * [sum_i z_i + 2*sum_{i<j} z_i*z_j - 2k*sum_i z_i + k^2]
-    # Diagonal: penalty * (1 - 2k) on each z_i
-    # Off-diagonal: penalty * 2 on each z_i*z_j pair
-    for i in range(n):
-        Q[i, i] += penalty_strength * (1 - 2 * target_k)
-    for i in range(n):
-        for j in range(i + 1, n):
-            Q[i, j] += penalty_strength * 2
-            Q[j, i] += penalty_strength * 2
+    if penalty_strength is None:
+        objective_scale = lam * np.abs(predicted_returns).max(initial=0) + \
+            (1 - lam) * np.abs(cov_matrix).sum(axis=1).max(initial=0)
+        penalty_strength = 2.0 * max(objective_scale, 1e-6)
+
+    # Cardinality constraint: P * (sum(z) - k)^2
+    Q[np.diag_indices(n)] += penalty_strength * (1 - 2 * target_k)
+    off = ~np.eye(n, dtype=bool)
+    Q[off] += penalty_strength
 
     return Q
+
+
+def _fix_cardinality(selection, predicted_returns, target_k):
+    """Make sure exactly target_k assets are held: drop the lowest predicted
+    returns, or add the highest ones not yet held."""
+    selection = np.asarray(selection, dtype=float).copy()
+    order = np.argsort(predicted_returns)  # ascending
+    held = [i for i in order if selection[i] == 1]
+    while len(held) > target_k:
+        selection[held.pop(0)] = 0
+    for i in order[::-1]:
+        if selection.sum() >= target_k:
+            break
+        if selection[i] == 0:
+            selection[i] = 1
+    return selection
 
 
 def qaoa_select_assets(predicted_returns, cov_matrix, target_k=8,
@@ -90,7 +111,7 @@ def qaoa_select_assets(predicted_returns, cov_matrix, target_k=8,
         sub_k = min(target_k, candidate_count)
 
         Q = build_qubo_matrix(sub_returns, sub_cov, risk_aversion=risk_aversion,
-                              target_k=sub_k, penalty_strength=2.0)
+                              target_k=sub_k)
 
         sub_selection = _run_qaoa_qiskit(Q, num_layers=num_qaoa_layers, n_qubits=candidate_count)
         if sub_selection is None:
@@ -107,7 +128,6 @@ def qaoa_select_assets(predicted_returns, cov_matrix, target_k=8,
             predicted_returns, cov_matrix,
             risk_aversion=risk_aversion,
             target_k=target_k,
-            penalty_strength=2.0,
             sector_indices=sector_indices,
             sector_limits=sector_limits,
         )
@@ -119,12 +139,9 @@ def qaoa_select_assets(predicted_returns, cov_matrix, target_k=8,
 
         energy = float(selection @ Q @ selection)
 
-    # Ensure we got at least target_k assets
-    selected_count = int(np.sum(selection))
-    if selected_count == 0:
-        top_k = np.argsort(predicted_returns)[-target_k:]
-        selection = np.zeros(n)
-        selection[top_k] = 1
+    # QAOA with a few optimiser steps can return the wrong count; repair it
+    if int(np.sum(selection)) != target_k:
+        selection = _fix_cardinality(selection, np.asarray(predicted_returns, dtype=float), target_k)
 
     selected_indices = np.where(selection == 1)[0].tolist()
     energy = float(selection @ cov_matrix @ selection)
@@ -169,9 +186,15 @@ def _run_qaoa_qiskit(Q, num_layers=1, n_qubits=15):
         qp.minimize(linear=linear, quadratic=quadratic)
 
         # QAOA solver
+        from qiskit.transpiler.preset_passmanagers import generate_preset_pass_manager
+
         optimizer = COBYLA(maxiter=5)
-        sampler = StatevectorSampler()
-        qaoa = QAOA(sampler=sampler, optimizer=optimizer, reps=num_layers)
+        sampler = StatevectorSampler(seed=0)
+        # Without transpiling, the simulator builds each cost-layer gate as a dense
+        # 2^n matrix exponential (~40 s per solve at 10 qubits); basic gates take ~0.2 s
+        pass_manager = generate_preset_pass_manager(
+            optimization_level=1, basis_gates=["rz", "rzz", "rx", "h", "cx", "sx", "x"])
+        qaoa = QAOA(sampler=sampler, optimizer=optimizer, reps=num_layers, transpiler=pass_manager)
         solver = MinimumEigenOptimizer(qaoa)
 
         result = solver.solve(qp)

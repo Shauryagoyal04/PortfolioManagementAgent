@@ -20,7 +20,7 @@ def sa_select_assets(
     cov_matrix,
     target_k=8,
     risk_aversion=0.5,
-    penalty_strength=2.0,
+    penalty_strength=None,
     T_init=1.0,
     cooling_rate=0.995,
     n_iter=5000,
